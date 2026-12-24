@@ -7,7 +7,6 @@ import {
   ApiError,
   SellerOrder,
   completeOrder,
-  getAuthToken,
   getOrders,
 } from "@/lib/api";
 import { formatPrice } from "@/lib/format";
@@ -26,11 +25,9 @@ export default function OrdersPage() {
   const [orders, setOrders] = useState<SellerOrder[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [hasToken, setHasToken] = useState(true);
   const [savingOrderId, setSavingOrderId] = useState<number | null>(null);
 
   useEffect(() => {
-    setHasToken(Boolean(getAuthToken()));
     let mounted = true;
     setLoading(true);
     getOrders()
@@ -90,13 +87,6 @@ export default function OrdersPage() {
           Most recent first. Each card shows buyer details, items, and total.
         </p>
       </header>
-
-      {!hasToken ? (
-        <Card className="border-amber-200 bg-amber-50 text-amber-900">
-          Missing access token. Reopen this page from the link sent to your
-          WhatsApp.
-        </Card>
-      ) : null}
 
       {loading ? (
         <Card className="text-slate-500">Loading orders...</Card>

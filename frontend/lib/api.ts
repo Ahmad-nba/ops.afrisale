@@ -1,34 +1,7 @@
 /**
- * Thin fetch wrapper for the seller API.
- *
- * Auth model (single-seller MVP): the agent shares a URL like
- *   https://app.example.com/seller/upload?t=<SELLER_ACCESS_TOKEN>
- * The token is read from the URL once and cached in sessionStorage so the
- * seller can navigate between pages without losing the bearer.
+ * Same-origin client for seller operations. Authentication is held by the
+ * HttpOnly cookie managed by the Next.js BFF.
  */
-
-const TOKEN_STORAGE_KEY = "afrisale_seller_token";
-const API_BASE_ENV = process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/$/, "");
-
-function isBrowser(): boolean {
-  return typeof window !== "undefined";
-}
-
-export function getAuthToken(): string {
-  if (!isBrowser()) return "";
-  try {
-    const url = new URL(window.location.href);
-    const fromQuery = (url.searchParams.get("t") || "").trim();
-    if (fromQuery) {
-      window.sessionStorage.setItem(TOKEN_STORAGE_KEY, fromQuery);
-      return fromQuery;
-    }
-    const cached = window.sessionStorage.getItem(TOKEN_STORAGE_KEY) || "";
-    return cached.trim();
-  } catch {
-    return "";
-  }
-}
 
 export class ApiError extends Error {
   readonly status: number;
@@ -48,32 +21,33 @@ export class ApiError extends Error {
   }
 }
 
-function apiBase(): string {
-  if (API_BASE_ENV) return API_BASE_ENV;
-  // Fallback for local dev where the FastAPI app runs on :8000 alongside
-  // the Next.js dev server on :3000.
-  return "http://localhost:8000";
-}
-
 export type ApiOptions = Omit<RequestInit, "cache">;
 
 export async function callApi<T>(
   path: string,
   opts: ApiOptions = {},
 ): Promise<T> {
-  const token = getAuthToken();
   const headers = new Headers(opts.headers);
   headers.set("Accept", "application/json");
-  if (token) {
-    headers.set("Authorization", `Bearer ${token}`);
+  const method = (opts.method || "GET").toUpperCase();
+  if (method !== "GET" && method !== "HEAD" && method !== "OPTIONS") {
+    headers.set("X-Afrisale-Request", "seller-bff");
   }
-  const response = await fetch(`${apiBase()}${path}`, {
+  const response = await fetch(path, {
     ...opts,
-    method: opts.method || "GET",
+    method,
     headers,
+    credentials: "same-origin",
     cache: "no-store",
   });
   if (!response.ok) {
+    if (
+      response.status === 401 &&
+      path !== "/api/seller/session" &&
+      typeof window !== "undefined"
+    ) {
+      window.dispatchEvent(new CustomEvent("afrisale:seller-session-expired"));
+    }
     let detail = "";
     try {
       const data = await response.json();
@@ -89,6 +63,28 @@ export async function callApi<T>(
     return undefined as T;
   }
   return (await response.json()) as T;
+}
+
+export interface SellerSession {
+  seller_id: number;
+  display_name: string;
+  session_expires_at: string | null;
+}
+
+export function exchangeSellerAccess(credential: string): Promise<{ success: boolean }> {
+  return callApi("/api/seller/access/exchange", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ credential }),
+  });
+}
+
+export function getSellerSession(): Promise<SellerSession> {
+  return callApi<SellerSession>("/api/seller/session");
+}
+
+export function logoutSeller(): Promise<void> {
+  return callApi<void>("/api/seller/logout", { method: "POST" });
 }
 
 export interface CatalogueItem {

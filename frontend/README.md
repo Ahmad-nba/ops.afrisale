@@ -1,7 +1,9 @@
-# Afrisale Seller (Next.js)
+# Afrisale Frontend (Next.js)
 
-Mobile-first seller dashboard. Three pages, single shared bearer token, no
-auth library.
+The App Router frontend hosts the mobile-first seller dashboard and the
+Operations Console. Seller access uses a passwordless link and a same-origin
+Next.js Backend-for-Frontend (BFF); administrator authentication remains
+separate.
 
 ## Getting started
 
@@ -12,21 +14,43 @@ cp .env.local.example .env.local   # edit if backend lives elsewhere
 npm run dev
 ```
 
-Then open `http://localhost:3000/seller/upload?t=<SELLER_ACCESS_TOKEN>`. The
-token is read from `?t=` once and cached in `sessionStorage`, so subsequent
-navigations between `/seller/upload`, `/seller/catalogue` and
-`/seller/orders` keep working without the query string.
+Configure `SELLER_API_BASE_URL`, `SELLER_APP_ORIGIN`, and `SELLER_BFF_SECRET`
+in `.env.local`. The BFF secret must match FastAPI's `SELLER_BFF_SECRET`.
+Then open a current access link sent by Afrisale on WhatsApp; it targets
+`/seller/access#<one-time-credential>`. The access page removes the fragment,
+exchanges the credential through the same-origin BFF, and the BFF sets an
+HttpOnly session cookie.
 
 ## Pages
 
-- `/seller/upload` — POST `multipart/form-data` to `/api/seller/products`
-- `/seller/catalogue` — GET `/api/seller/catalogue`
-- `/seller/orders` — GET `/api/seller/orders`
+- `/seller/access` — exchanges the one-time fragment credential.
+- `/seller/upload` — creates a product through `/api/seller/products`.
+- `/seller/catalogue` — reads `/api/seller/catalogue`.
+- `/seller/orders` — reads orders and completes them through `/api/seller/orders`.
 
-Auth header on every request: `Authorization: Bearer <token>`.
+Seller browser requests use same-origin BFF routes. The BFF forwards the
+HttpOnly-cookie session credential to FastAPI in a Bearer authorization header.
+The browser never reads that session credential.
 
 ## Configuration
 
-Set `NEXT_PUBLIC_API_BASE_URL` if the backend lives somewhere other than
-`http://localhost:8000`. The seller backend must whitelist this app's
-origin via `SELLER_BASE_URL` for CORS to pass.
+Required deployment settings:
+
+- `SELLER_API_BASE_URL`: FastAPI origin used server-side by the seller BFF.
+- `SELLER_APP_ORIGIN`: exact frontend origin accepted by CSRF Origin checks.
+- `SELLER_BFF_SECRET`: server-only shared secret matching the FastAPI value;
+  never prefix it with `NEXT_PUBLIC_`.
+- `NEXT_PUBLIC_API_BASE_URL`: existing public admin API origin.
+
+Production BFF route handlers run on the Node.js runtime. Serve the frontend
+over HTTPS so the production `__Host-afrisale_seller_session` cookie can use
+`Secure`; do not configure a cookie `Domain`. Configure the matching BFF
+secret on Vercel and FastAPI, and allow the BFF server to reach the FastAPI
+origin. The seller BFF does not require browser-to-FastAPI CORS access.
+
+For local HTTP development, the BFF uses a separate non-`__Host-` cookie name
+without `Secure`; production always uses the Secure `__Host-` cookie. Never
+set production `SELLER_APP_ORIGIN` to a wildcard or omit it.
+
+Run `npm test` to build the app and execute the seller BFF integration suite
+against a local mock FastAPI service.

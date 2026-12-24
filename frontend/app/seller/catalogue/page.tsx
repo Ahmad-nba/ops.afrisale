@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import { Card } from "@/components/Card";
 import {
   CatalogueItem,
-  getAuthToken,
   getCatalogue,
 } from "@/lib/api";
 import { formatPrice, stockBadgeColor, stockBadgeText } from "@/lib/format";
@@ -13,10 +12,8 @@ export default function CataloguePage() {
   const [items, setItems] = useState<CatalogueItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [hasToken, setHasToken] = useState(true);
 
   useEffect(() => {
-    setHasToken(Boolean(getAuthToken()));
     let mounted = true;
     setLoading(true);
     getCatalogue()
@@ -48,13 +45,6 @@ export default function CataloguePage() {
           chat.
         </p>
       </header>
-
-      {!hasToken ? (
-        <Card className="border-amber-200 bg-amber-50 text-amber-900">
-          Missing access token. Reopen this page from the link sent to your
-          WhatsApp.
-        </Card>
-      ) : null}
 
       {loading ? (
         <Card className="text-slate-500">Loading catalogue...</Card>

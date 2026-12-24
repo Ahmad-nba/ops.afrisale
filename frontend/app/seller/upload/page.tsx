@@ -1,10 +1,10 @@
 "use client";
 
-import { FormEvent, useEffect, useRef, useState } from "react";
+import { FormEvent, useRef, useState } from "react";
 import { Button } from "@/components/Button";
 import { Card } from "@/components/Card";
 import { Field, inputClass, textareaClass } from "@/components/Field";
-import { createProduct, getAuthToken } from "@/lib/api";
+import { createProduct } from "@/lib/api";
 
 interface FlashMessage {
   kind: "success" | "error";
@@ -16,11 +16,6 @@ export default function UploadPage() {
   const nameInputRef = useRef<HTMLInputElement>(null);
   const [flash, setFlash] = useState<FlashMessage | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [hasToken, setHasToken] = useState(true);
-
-  useEffect(() => {
-    setHasToken(Boolean(getAuthToken()));
-  }, []);
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -65,13 +60,6 @@ export default function UploadPage() {
           immediately enter the next product.
         </p>
       </header>
-
-      {!hasToken ? (
-        <Card className="border-amber-200 bg-amber-50 text-amber-900">
-          Missing seller access token. Open this page from the link sent to
-          your WhatsApp (it ends with <code className="font-mono">?t=...</code>).
-        </Card>
-      ) : null}
 
       {flash ? (
         <Card
@@ -165,7 +153,7 @@ export default function UploadPage() {
           >
             Clear
           </Button>
-          <Button type="submit" disabled={submitting || !hasToken}>
+          <Button type="submit" disabled={submitting}>
             {submitting ? "Saving..." : "Save product"}
           </Button>
         </div>
