@@ -232,6 +232,7 @@ describe("seller BFF", () => {
     assert.match(cookie, /HttpOnly/);
     assert.match(cookie, /SameSite=Lax/);
     assert.match(cookie, /Secure/);
+    assert.doesNotMatch(cookie, /Domain=/i);
     assert.equal((await response.text()).includes(sessionCredential), false);
 
     const exchangeCall = calls.at(-1);
@@ -258,6 +259,16 @@ describe("seller BFF", () => {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({ credential: accessCredential }),
+    });
+    assert.equal(response.status, 403);
+    assert.equal(calls.length, beforeCalls);
+  });
+
+  it("rejects state-changing requests that omit the custom CSRF header", async () => {
+    const beforeCalls = calls.length;
+    const response = await fetch(`${appOrigin}/api/seller/logout`, {
+      method: "POST",
+      headers: { Origin: appOrigin, Cookie: `${cookieName}=${sessionCredential}` },
     });
     assert.equal(response.status, 403);
     assert.equal(calls.length, beforeCalls);
@@ -380,6 +391,28 @@ describe("seller BFF", () => {
     assert.match(
       source,
       /Your seller access has expired\. Request a new access link from Afrisale on WhatsApp\./,
+    );
+  });
+
+  it("prevents browser-side legacy token and storage authentication from returning", async () => {
+    const clientFiles = [
+      "lib/api.ts",
+      "lib/seller/access-link.ts",
+      "lib/seller/auth-context.tsx",
+      "components/seller/SellerLayoutClient.tsx",
+      "app/seller/access/page.tsx",
+      "app/seller/upload/page.tsx",
+      "app/seller/catalogue/page.tsx",
+      "app/seller/orders/page.tsx",
+    ];
+    const clientSources = await Promise.all(
+      clientFiles.map((file) => readFile(file, "utf8")),
+    );
+    const source = clientSources.join("\n");
+
+    assert.doesNotMatch(
+      source,
+      /getAuthToken|afrisale_seller_token|sessionStorage|localStorage|SELLER_ACCESS_TOKEN|\?t=/,
     );
   });
 });
