@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 
 import { ApiError } from "@/lib/admin/admin-api";
-import { useAdminAuth } from "@/lib/admin/auth-context";
+import { SessionNotKeptError, useAdminAuth } from "@/lib/admin/auth-context";
 
 export default function AdminLoginPage() {
   const router = useRouter();
@@ -30,10 +30,18 @@ export default function AdminLoginPage() {
       router.replace("/admin");
     } catch (err) {
       // Generic message — never disclose which field was wrong.
-      if (err instanceof ApiError && err.status === 503) {
+      if (err instanceof SessionNotKeptError) {
+        setError(
+          "Your password is correct, but this browser did not keep the login. Check the backend's admin cookie settings, or try another browser.",
+        );
+      } else if (err instanceof ApiError && err.status === 429) {
+        setError(err.message);
+      } else if (err instanceof ApiError && err.status === 503) {
         setError("Admin login is not configured on the server.");
       } else if (err instanceof ApiError && err.isNetwork) {
         setError("Cannot reach the server. Please try again.");
+      } else if (err instanceof ApiError && err.status >= 500) {
+        setError("The server had a problem. Please try again.");
       } else {
         setError("Invalid email or password.");
       }

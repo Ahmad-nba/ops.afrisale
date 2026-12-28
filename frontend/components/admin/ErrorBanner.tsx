@@ -1,3 +1,6 @@
+import { formatRelativeTime } from "@/lib/admin/format";
+import type { PollingResult } from "@/lib/admin/hooks";
+
 interface ErrorBannerProps {
   message: string;
   onRetry?: () => void;
@@ -24,4 +27,15 @@ export function ErrorBanner({ message, onRetry }: ErrorBannerProps) {
       )}
     </div>
   );
+}
+
+/** Says when a page has no data, or is still showing old data after a failed refresh. */
+export function PollingBanner({ result }: { result: PollingResult<unknown> }) {
+  const { data, error, lastUpdated, refresh } = result;
+  if (!error) return null;
+  const age =
+    data != null && lastUpdated != null
+      ? ` These numbers are from ${formatRelativeTime(new Date(lastUpdated).toISOString())}.`
+      : "";
+  return <ErrorBanner message={`${error}${age}`} onRetry={refresh} />;
 }

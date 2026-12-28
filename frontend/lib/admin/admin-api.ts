@@ -10,10 +10,10 @@
 
 import type {
   AdminMe,
+  AdminOverview,
+  AdminSystem,
   BusinessSummary,
-  HealthReport,
   LoginResult,
-  ReadinessReport,
   RuntimeMetrics,
 } from "./types";
 
@@ -153,12 +153,24 @@ export function getMe(signal?: AbortSignal): Promise<AdminMe> {
 
 // --- Operational data (polled) ---------------------------------------------
 
-export function getHealth(signal?: AbortSignal): Promise<HealthReport> {
-  return request<HealthReport>("/api/health", { retries: 1, signal });
+/** The console can be deployed before the backend: say so instead of "Not Found". */
+async function dashboardPage<T>(path: string, signal?: AbortSignal): Promise<T> {
+  try {
+    return await request<T>(path, { retries: 1, signal });
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) {
+      throw new ApiError("This page needs the latest backend, which is not deployed yet.", 404);
+    }
+    throw err;
+  }
 }
 
-export function getReadiness(signal?: AbortSignal): Promise<ReadinessReport> {
-  return request<ReadinessReport>("/api/ready", { retries: 1, signal });
+export function getOverview(signal?: AbortSignal): Promise<AdminOverview> {
+  return dashboardPage<AdminOverview>("/api/admin/overview", signal);
+}
+
+export function getSystem(signal?: AbortSignal): Promise<AdminSystem> {
+  return dashboardPage<AdminSystem>("/api/admin/system", signal);
 }
 
 export function getRuntimeMetrics(signal?: AbortSignal): Promise<RuntimeMetrics> {
@@ -168,9 +180,4 @@ export function getRuntimeMetrics(signal?: AbortSignal): Promise<RuntimeMetrics>
 export function getSummary(signal?: AbortSignal, day?: string): Promise<BusinessSummary> {
   const query = day ? `?day=${encodeURIComponent(day)}` : "";
   return request<BusinessSummary>(`/api/metrics/summary${query}`, { retries: 1, signal });
-}
-
-/** UTC date string (YYYY-MM-DD) matching the backend's day bucketing. */
-export function todayUtc(): string {
-  return new Date().toISOString().slice(0, 10);
 }

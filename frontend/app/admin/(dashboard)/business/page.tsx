@@ -1,7 +1,7 @@
 "use client";
 
 import { CardGrid, DashboardSection } from "@/components/admin/DashboardSection";
-import { ErrorBanner } from "@/components/admin/ErrorBanner";
+import { PollingBanner } from "@/components/admin/ErrorBanner";
 import { LoadingSkeleton } from "@/components/admin/LoadingSkeleton";
 import { MetricCard } from "@/components/admin/MetricCard";
 import { RefreshButton } from "@/components/admin/RefreshButton";
@@ -9,7 +9,8 @@ import { formatNumber, formatPercent, formatUsd, ratioPercent } from "@/lib/admi
 import { useBusinessMetrics } from "@/lib/admin/hooks";
 
 export default function BusinessPage() {
-  const { data, error, loading, refreshing, lastUpdated, refresh } = useBusinessMetrics();
+  const business = useBusinessMetrics();
+  const { data, loading, refreshing, lastUpdated, refresh } = business;
 
   const conv = data?.conversations;
   const orders = data?.orders;
@@ -23,7 +24,7 @@ export default function BusinessPage() {
         description="Conversation outcomes and order performance (all-time)."
         actions={<RefreshButton onRefresh={refresh} refreshing={refreshing} lastUpdated={lastUpdated} />}
       >
-        {error && !data && <ErrorBanner message={error} onRetry={refresh} />}
+        <PollingBanner result={business} />
 
         {loading && !data ? (
           <CardGrid>
@@ -59,11 +60,11 @@ export default function BusinessPage() {
         )}
       </DashboardSection>
 
-      <DashboardSection title="Daily Summary" description="Cost and volume for the current day">
+      <DashboardSection title="AI cost" description="In US dollars">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <MetricCard label="Daily AI Cost" value={formatUsd(data?.cost?.daily_cost_usd)} />
+          <MetricCard label="Today (UTC day)" value={formatUsd(data?.cost?.daily_cost_usd)} />
           <MetricCard
-            label="Estimated Cost (scope)"
+            label="Total"
             value={formatUsd(data?.cost?.estimated_cost_usd)}
             sublabel={data?.scope === "all_time" ? "All-time" : data?.scope}
           />

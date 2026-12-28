@@ -1,11 +1,12 @@
 "use client";
 
 import { CardGrid, DashboardSection } from "@/components/admin/DashboardSection";
-import { ErrorBanner } from "@/components/admin/ErrorBanner";
+import { PollingBanner } from "@/components/admin/ErrorBanner";
 import { LoadingSkeleton } from "@/components/admin/LoadingSkeleton";
 import { MetricCard } from "@/components/admin/MetricCard";
 import { MetricTable, type Column } from "@/components/admin/MetricTable";
 import { RefreshButton } from "@/components/admin/RefreshButton";
+import { toneForCount } from "@/components/admin/StatusBadge";
 import { formatMs, formatNumber, titleize } from "@/lib/admin/format";
 import { useRuntimeMetrics } from "@/lib/admin/hooks";
 import type { DurationStat } from "@/lib/admin/types";
@@ -23,29 +24,33 @@ const TOOL_COLUMNS: Column<ToolRow>[] = [
 ];
 
 export default function RuntimePage() {
-  const { data, error, loading, refreshing, lastUpdated, refresh } = useRuntimeMetrics();
+  const runtime = useRuntimeMetrics();
+  const { data, loading, refreshing, lastUpdated, refresh } = runtime;
 
   const counters = data?.counters ?? {};
   const durations = data?.durations ?? {};
   const request = durations["request"];
   const provider = durations["provider"];
-  const recovery = data?.outbound_recovery;
+  const pending = data?.outbound_recovery?.pending;
+  // A counter that never happened is missing from a good answer: that is a zero.
+  const count = (name: string) => (data ? (counters[name] ?? 0) : null);
 
   const toolRows: ToolRow[] = Object.entries(durations)
     .filter(([op]) => op.startsWith("tool:"))
     .map(([op, stat]) => ({ op, stat }));
 
-  const recovered =
-    (counters["outbound_recovered"] ?? 0) + (counters["outbound_recovered_immediate"] ?? 0);
+  const recovered = data
+    ? (counters["outbound_recovered"] ?? 0) + (counters["outbound_recovered_immediate"] ?? 0)
+    : null;
 
   return (
     <div className="space-y-8">
       <DashboardSection
         title="Runtime"
-        description="Operational health of the running application. Auto-refreshes every 10s."
+        description="Counted since the backend last restarted. Refreshes every 10 seconds."
         actions={<RefreshButton onRefresh={refresh} refreshing={refreshing} lastUpdated={lastUpdated} />}
       >
-        {error && !data && <ErrorBanner message={error} onRetry={refresh} />}
+        <PollingBanner result={runtime} />
 
         {loading && !data ? (
           <CardGrid>
@@ -53,30 +58,30 @@ export default function RuntimePage() {
           </CardGrid>
         ) : (
           <CardGrid>
-            <MetricCard label="Total Requests" value={formatNumber(counters["requests"] ?? 0)} tone="info" />
+            <MetricCard label="Total Requests" value={formatNumber(count("requests"))} tone="info" />
             <MetricCard label="Avg Request Latency" value={formatMs(request?.avg_ms)} />
             <MetricCard label="Max Request Latency" value={formatMs(request?.max_ms)} />
             <MetricCard label="Provider Latency" value={formatMs(provider?.avg_ms)} sublabel={`max ${formatMs(provider?.max_ms)}`} />
             <MetricCard
               label="Timeout Count"
-              value={formatNumber(counters["timeouts"] ?? 0)}
-              tone={(counters["timeouts"] ?? 0) > 0 ? "warning" : "success"}
+              value={formatNumber(count("timeouts"))}
+              tone={toneForCount(count("timeouts"), "warning")}
             />
             <MetricCard
               label="Failure Count"
-              value={formatNumber(counters["failures"] ?? 0)}
-              tone={(counters["failures"] ?? 0) > 0 ? "danger" : "success"}
+              value={formatNumber(count("failures"))}
+              tone={toneForCount(count("failures"), "danger")}
             />
             <MetricCard
               label="Recovery Queue"
-              value={formatNumber(recovery?.pending ?? 0)}
-              tone={(recovery?.pending ?? 0) > 0 ? "warning" : "success"}
+              value={formatNumber(pending)}
+              tone={toneForCount(pending, "warning")}
             />
-            <MetricCard label="Recovered Messages" value={formatNumber(recovered)} tone="success" />
+            <MetricCard label="Recovered Messages" value={formatNumber(recovered)} />
             <MetricCard
               label="Permanent Failures"
-              value={formatNumber(counters["outbound_failed_permanent"] ?? 0)}
-              tone={(counters["outbound_failed_permanent"] ?? 0) > 0 ? "danger" : "success"}
+              value={formatNumber(count("outbound_failed_permanent"))}
+              tone={toneForCount(count("outbound_failed_permanent"), "danger")}
             />
           </CardGrid>
         )}

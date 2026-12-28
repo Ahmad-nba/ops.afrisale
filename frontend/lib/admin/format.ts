@@ -39,6 +39,26 @@ export function ratioPercent(
   return (numerator / denominator) * 100;
 }
 
+export function formatMoney(value: number | null | undefined, currency: string): string {
+  if (value == null || Number.isNaN(value)) return "—";
+  return `${currency} ${formatNumber(value)}`;
+}
+
+/** Date and time in Kampala, whatever the viewer's own time zone is. */
+export function formatDateTime(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Africa/Kampala",
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).format(date);
+}
+
 export function titleize(value: string): string {
   return value
     .replace(/[_.]+/g, " ")
@@ -56,5 +76,5 @@ export function formatRelativeTime(iso: string): string {
   if (diffMin < 60) return `${diffMin}m ago`;
   const diffHr = Math.round(diffMin / 60);
   if (diffHr < 24) return `${diffHr}h ago`;
-  return new Date(iso).toLocaleString();
+  return formatDateTime(iso);
 }

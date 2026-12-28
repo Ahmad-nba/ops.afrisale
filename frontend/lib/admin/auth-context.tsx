@@ -28,6 +28,9 @@ import {
 import { ApiError, getMe, login as apiLogin, logout as apiLogout } from "./admin-api";
 import { DEV_ADMIN_EMAIL, isAdminAuthDisabled } from "./config";
 
+/** The password was right, but the browser did not send the login cookie back. */
+export class SessionNotKeptError extends Error {}
+
 export type AuthStatus = "loading" | "authenticated" | "unauthenticated";
 
 interface AuthState {
@@ -94,6 +97,12 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
       return;
     }
     const result = await apiLogin(email, password);
+    try {
+      await getMe();
+    } catch (err) {
+      if (err instanceof ApiError && err.isUnauthorized) throw new SessionNotKeptError();
+      throw err;
+    }
     if (mountedRef.current) {
       setState({ status: "authenticated", email: result.email });
     }

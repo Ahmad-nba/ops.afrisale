@@ -21,10 +21,16 @@ const DOT_CLASSES: Record<Tone, string> = {
 /** Maps backend status vocabularies (health + readiness) to a semantic tone. */
 export function toneForStatus(status: string | null | undefined): Tone {
   const value = (status || "").toLowerCase();
-  if (["healthy", "ok", "ready", "success", "up"].includes(value)) return "success";
-  if (["degraded", "unconfigured", "pending", "warning"].includes(value)) return "warning";
+  if (["healthy", "ok", "ready", "success", "up", "operational"].includes(value)) return "success";
+  if (["degraded", "unconfigured", "not_configured", "pending", "warning"].includes(value)) return "warning";
   if (["unhealthy", "failed", "down", "error", "timeout"].includes(value)) return "danger";
   return "neutral";
+}
+
+/** For counts of bad things. An unknown count is never shown as good. */
+export function toneForCount(value: number | null | undefined, bad: Tone): Tone {
+  if (value == null) return "neutral";
+  return value > 0 ? bad : "success";
 }
 
 interface StatusBadgeProps {

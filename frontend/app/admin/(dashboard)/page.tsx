@@ -1,217 +1,200 @@
 "use client";
 
 import { CardGrid, DashboardSection } from "@/components/admin/DashboardSection";
-import { ErrorBanner } from "@/components/admin/ErrorBanner";
+import { PollingBanner } from "@/components/admin/ErrorBanner";
 import { HealthIndicator } from "@/components/admin/HealthIndicator";
 import { LoadingSkeleton } from "@/components/admin/LoadingSkeleton";
 import { MetricCard } from "@/components/admin/MetricCard";
+import { MetricTable, type Column } from "@/components/admin/MetricTable";
 import { RefreshButton } from "@/components/admin/RefreshButton";
-import { StatusBadge, toneForStatus } from "@/components/admin/StatusBadge";
-import { formatMs, formatNumber, formatPercent, formatUsd, ratioPercent } from "@/lib/admin/format";
+import { StatusBadge, toneForCount } from "@/components/admin/StatusBadge";
+import {
+  formatDateTime,
+  formatMoney,
+  formatNumber,
+  formatRelativeTime,
+  formatUsd,
+} from "@/lib/admin/format";
 import { useOverview } from "@/lib/admin/hooks";
+import { attentionItems, serviceName, serviceReason } from "@/lib/admin/overview";
+import type { AdminOverview, OverviewNumbers, SellerRow } from "@/lib/admin/types";
+
+const SELLER_COLUMNS: Column<SellerRow>[] = [
+  { key: "name", header: "Shop", render: (r) => r.name || `Seller ${r.seller_id}` },
+  {
+    key: "active",
+    header: "Status",
+    render: (r) => (
+      <StatusBadge status={r.active ? "active" : "inactive"} tone={r.active ? "success" : "neutral"} />
+    ),
+  },
+  {
+    key: "pending",
+    header: "Pending orders",
+    align: "right",
+    render: (r) => formatNumber(r.pending_orders),
+  },
+  {
+    key: "used",
+    header: "Last used dashboard",
+    render: (r) => (r.last_used_dashboard_at ? formatRelativeTime(r.last_used_dashboard_at) : "Never"),
+  },
+  {
+    key: "alerts",
+    header: "New order alerts, 24 hours",
+    render: (r) => {
+      if (!r.order_alerts) return "—";
+      if (r.order_alerts.total === 0) return "None needed";
+      return `${r.order_alerts.accepted} of ${r.order_alerts.total} sent`;
+    },
+  },
+];
 
 export default function OverviewPage() {
-  const { health, readiness, runtime, business, loading, refreshing, refresh } = useOverview();
-
-  const healthReport = health.data;
-  const readinessReport = readiness.data;
-  const summary = business.data;
-  const runtimeData = runtime.data;
-
-  const systemHealthy =
-    healthReport?.status === "healthy" && readinessReport?.status === "ready";
-  const systemTone = systemHealthy
-    ? "success"
-    : healthReport || readinessReport
-      ? "warning"
-      : "neutral";
-  const systemLabel = systemHealthy
-    ? "Operational"
-    : healthReport || readinessReport
-      ? "Degraded"
-      : "Unknown";
-
-  const conversations = summary?.conversations;
-  const successRate = ratioPercent(conversations?.successful, conversations?.total);
-  const pipelineLatency = summary?.latency_ms?.pipeline?.avg_ms;
-  const aiLatency = summary?.latency_ms?.final?.avg_ms;
-  const recoveryPending = runtimeData?.outbound_recovery?.pending ?? null;
-  const dailyCost = summary?.cost?.daily_cost_usd;
-
-  const backendUnreachable =
-    health.error && !healthReport && business.error && !summary;
+  const overview = useOverview();
+  const { data, error, loading, refreshing, lastUpdated, refresh } = overview;
 
   return (
     <div className="space-y-8">
       <DashboardSection
         title="Overview"
-        description="Live snapshot of Afrisale's health and today's activity."
-        actions={
-          <RefreshButton
-            onRefresh={refresh}
-            refreshing={refreshing}
-            lastUpdated={business.lastUpdated ?? health.lastUpdated}
-          />
+        description={
+          data?.counting_since
+            ? `Last 24 hours. Activity before ${formatDateTime(data.counting_since)} is not counted.`
+            : "Last 24 hours, next to the 24 hours before."
         }
+        actions={<RefreshButton onRefresh={refresh} refreshing={refreshing} lastUpdated={lastUpdated} />}
       >
-        {backendUnreachable && (
-          <ErrorBanner
-            message="Unable to reach the backend. Showing no data until it recovers."
-            onRetry={refresh}
-          />
-        )}
-
-        {loading && !summary && !healthReport ? (
+        <PollingBanner result={overview} />
+        {loading && !data && (
           <CardGrid>
             <LoadingSkeleton variant="card" count={8} />
           </CardGrid>
-        ) : (
-          <CardGrid>
-            <MetricCard
-              label="System Status"
-              value={<StatusBadge status={systemLabel} tone={systemTone} />}
-              sublabel={systemHealthy ? "All systems normal" : "Check components below"}
-              tone={systemTone}
-            />
-            <MetricCard
-              label="Health"
-              value={<StatusBadge status={healthReport?.status} />}
-              sublabel="Aggregate component health"
-            />
-            <MetricCard
-              label="Readiness"
-              value={<StatusBadge status={readinessReport?.status} />}
-              sublabel="Deployment dependencies"
-            />
-            <MetricCard
-              label="Conversations Today"
-              value={formatNumber(conversations?.total)}
-              sublabel={`${formatNumber(conversations?.successful)} successful`}
-              tone="info"
-            />
-            <MetricCard
-              label="Orders Created"
-              value={formatNumber(summary?.orders?.created)}
-              sublabel={`${formatNumber(summary?.orders?.completed)} completed`}
-              tone="info"
-            />
-            <MetricCard
-              label="Conversation Success Rate"
-              value={formatPercent(successRate)}
-              sublabel="Today"
-              tone={
-                successRate == null ? "neutral" : successRate >= 80 ? "success" : "warning"
-              }
-            />
-            <MetricCard
-              label="Avg Pipeline Latency"
-              value={formatMs(pipelineLatency)}
-              sublabel="End-to-end per turn"
-            />
-            <MetricCard
-              label="Avg AI Latency"
-              value={formatMs(aiLatency)}
-              sublabel="Final generation"
-            />
-            <MetricCard
-              label="Pending Recovery Queue"
-              value={formatNumber(recoveryPending)}
-              sublabel="Outbound messages awaiting retry"
-              tone={recoveryPending && recoveryPending > 0 ? "warning" : "success"}
-            />
-            <MetricCard
-              label="Estimated AI Cost Today"
-              value={formatUsd(dailyCost)}
-              sublabel="Gemini token spend"
-            />
-          </CardGrid>
         )}
+        {data && <Attention data={data} stale={error != null} />}
       </DashboardSection>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <DashboardSection title="Component Health" description="From /api/health and /api/ready">
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            {health.loading && !healthReport ? (
-              <LoadingSkeleton variant="row" count={4} />
-            ) : (
-              <div className="divide-y divide-slate-100">
-                <HealthIndicator label="Database" status={healthReport?.database} />
-                <HealthIndicator label="Provider (Gemini)" status={healthReport?.provider} />
-                <HealthIndicator label="Storage" status={healthReport?.storage} />
-                <HealthIndicator label="Readiness — Twilio" status={readinessReport?.twilio} />
+      {data && (
+        <>
+          <Numbers data={data} />
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+            <DashboardSection title="Services" description="Judged by real use in the last 24 hours.">
+              <div className="divide-y divide-slate-100 rounded-2xl border border-slate-200 bg-white px-5 py-3 shadow-sm">
+                {data.services.map((service) => (
+                  <HealthIndicator
+                    key={service.id}
+                    label={serviceName(service.id)}
+                    status={service.status}
+                    detail={serviceReason(service)}
+                  />
+                ))}
               </div>
-            )}
+            </DashboardSection>
+            <DashboardSection title="Sellers" description="Alerts count as sent when WhatsApp accepts them.">
+              <MetricTable
+                columns={SELLER_COLUMNS}
+                rows={data.sellers}
+                rowKey={(r) => String(r.seller_id)}
+                emptyMessage="No sellers yet."
+              />
+            </DashboardSection>
           </div>
-        </DashboardSection>
-
-        <DashboardSection title="Recent Alerts" description="Surfaced from current status">
-          <RecentAlerts
-            healthStatus={healthReport?.status}
-            readinessStatus={readinessReport?.status}
-            recoveryPending={recoveryPending}
-            failures={runtimeData?.counters?.failures ?? 0}
-            timeouts={runtimeData?.counters?.timeouts ?? 0}
-          />
-        </DashboardSection>
-      </div>
+        </>
+      )}
     </div>
   );
 }
 
-interface RecentAlertsProps {
-  healthStatus?: string;
-  readinessStatus?: string;
-  recoveryPending: number | null;
-  failures: number;
-  timeouts: number;
-}
-
-function RecentAlerts({
-  healthStatus,
-  readinessStatus,
-  recoveryPending,
-  failures,
-  timeouts,
-}: RecentAlertsProps) {
-  const alerts: { message: string; tone: "warning" | "danger" }[] = [];
-  if (healthStatus && healthStatus !== "healthy") {
-    alerts.push({ message: `System health is ${healthStatus}.`, tone: toneForStatus(healthStatus) === "danger" ? "danger" : "warning" });
-  }
-  if (readinessStatus && readinessStatus !== "ready") {
-    alerts.push({ message: `System readiness is ${readinessStatus}.`, tone: "warning" });
-  }
-  if (recoveryPending && recoveryPending > 0) {
-    alerts.push({ message: `${recoveryPending} outbound message(s) pending retry.`, tone: "warning" });
-  }
-  if (failures > 0) {
-    alerts.push({ message: `${failures} runtime failure(s) recorded.`, tone: "danger" });
-  }
-  if (timeouts > 0) {
-    alerts.push({ message: `${timeouts} timeout(s) recorded.`, tone: "warning" });
-  }
-
-  if (alerts.length === 0) {
+function Attention({ data, stale }: { data: AdminOverview; stale: boolean }) {
+  const items = attentionItems(data);
+  if (items.length === 0) {
+    // Old data cannot promise that everything is fine now.
+    if (stale) return null;
     return (
       <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-5">
-        <p className="text-sm font-medium text-emerald-700">No active alerts. All clear.</p>
+        <p className="text-sm font-medium text-emerald-700">Nothing needs your attention.</p>
       </div>
     );
   }
-
   return (
-    <div className="space-y-2">
-      {alerts.map((alert, i) => (
-        <div
-          key={i}
+    <ul className="space-y-2" aria-label="Needs attention">
+      {items.map((item) => (
+        <li
+          key={item.message}
           className={`rounded-xl border px-4 py-3 text-sm ${
-            alert.tone === "danger"
-              ? "border-rose-200 bg-rose-50 text-rose-700"
-              : "border-amber-200 bg-amber-50 text-amber-700"
+            item.tone === "danger"
+              ? "border-rose-200 bg-rose-50 text-rose-800"
+              : "border-amber-200 bg-amber-50 text-amber-800"
           }`}
         >
-          {alert.message}
-        </div>
+          <p className="font-medium">{item.message}</p>
+          {item.detail && <p className="mt-0.5">{item.detail}</p>}
+        </li>
       ))}
-    </div>
+    </ul>
+  );
+}
+
+function Numbers({ data }: { data: AdminOverview }) {
+  const { current, previous, currency } = data;
+  const requests = current.human_requests;
+  const undated = data.attention.orders_waiting.without_date;
+  const before = (pick: (numbers: OverviewNumbers) => string) =>
+    previous ? `${pick(previous)} the day before` : "No earlier day to compare with";
+
+  return (
+    <CardGrid>
+      <MetricCard
+        label="Orders placed"
+        value={formatNumber(current.orders.placed)}
+        sublabel={before((n) => formatNumber(n.orders.placed))}
+      />
+      <MetricCard
+        label="Order value"
+        value={formatMoney(current.orders.value, currency)}
+        sublabel="Payment is not tracked"
+      />
+      <MetricCard
+        label="Orders completed"
+        value={formatNumber(current.orders.completed)}
+        sublabel={before((n) => formatNumber(n.orders.completed))}
+      />
+      <MetricCard
+        label="Orders pending now"
+        value={formatNumber(data.pending_orders)}
+        sublabel={undated > 0 ? `${undated} from before dates were saved` : "Waiting for the seller"}
+      />
+      <MetricCard
+        label="Customers who wrote"
+        value={formatNumber(current.customers.total)}
+        sublabel={`${current.customers.new} new, ${current.customers.returning} returning`}
+      />
+      <MetricCard
+        label="Failed replies"
+        value={`${formatNumber(current.messages.failed)} of ${formatNumber(current.messages.total)}`}
+        sublabel={before((n) => `${n.messages.failed} of ${n.messages.total}`)}
+        tone={current.messages.total === 0 ? "neutral" : toneForCount(current.messages.failed, "danger")}
+      />
+      <MetricCard
+        label="Asked for a person"
+        value={formatNumber(requests?.total)}
+        sublabel={
+          !requests
+            ? "Needs the latest backend"
+            : requests.total > 0
+              ? `${requests.sent_to_seller} sent to the seller`
+              : before((n) => formatNumber(n.human_requests?.total))
+        }
+      />
+      <MetricCard
+        label="AI cost"
+        value={`${formatUsd(current.ai_cost.usd)}${current.ai_cost.complete ? "" : "+"}`}
+        sublabel={
+          current.ai_cost.complete
+            ? before((n) => formatUsd(n.ai_cost.usd))
+            : "Some calls came back without a price"
+        }
+      />
+    </CardGrid>
   );
 }

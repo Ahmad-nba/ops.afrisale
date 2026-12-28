@@ -1,11 +1,12 @@
 "use client";
 
 import { CardGrid, DashboardSection } from "@/components/admin/DashboardSection";
-import { ErrorBanner } from "@/components/admin/ErrorBanner";
+import { PollingBanner } from "@/components/admin/ErrorBanner";
 import { LatencyCard } from "@/components/admin/LatencyCard";
 import { LoadingSkeleton } from "@/components/admin/LoadingSkeleton";
 import { MetricCard } from "@/components/admin/MetricCard";
 import { RefreshButton } from "@/components/admin/RefreshButton";
+import { toneForCount } from "@/components/admin/StatusBadge";
 import { formatMs, formatNumber, formatUsd } from "@/lib/admin/format";
 import { useAIMetrics, useRuntimeMetrics } from "@/lib/admin/hooks";
 
@@ -17,13 +18,13 @@ export default function AIPage() {
   const latency = summary?.latency_ms ?? {};
   const cost = summary?.cost;
   const provider = runtime.data?.durations?.["provider"];
-  const failures = runtime.data?.counters?.["failures"] ?? 0;
+  const failures = runtime.data ? (runtime.data.counters?.["failures"] ?? 0) : null;
 
   return (
     <div className="space-y-8">
       <DashboardSection
         title="AI"
-        description="Model latency, token usage and cost from the Gemini pipeline."
+        description="Reply speed, tokens and cost of the AI model."
         actions={
           <RefreshButton
             onRefresh={() => {
@@ -35,7 +36,7 @@ export default function AIPage() {
           />
         }
       >
-        {ai.error && !summary && <ErrorBanner message={ai.error} onRetry={ai.refresh} />}
+        <PollingBanner result={ai.error ? ai : runtime} />
 
         {ai.loading && !summary ? (
           <CardGrid>
@@ -50,23 +51,23 @@ export default function AIPage() {
         )}
       </DashboardSection>
 
-      <DashboardSection title="Tokens & Cost" description="Estimated Gemini spend">
+      <DashboardSection title="Tokens & Cost" description="Charges reported by OpenRouter. Older calls are estimates.">
         <CardGrid>
           <MetricCard label="Prompt Tokens" value={formatNumber(cost?.prompt_tokens)} />
           <MetricCard label="Completion Tokens" value={formatNumber(cost?.completion_tokens)} />
-          <MetricCard label="Estimated Cost" value={formatUsd(cost?.estimated_cost_usd)} tone="info" />
+          <MetricCard label="Total Cost" value={formatUsd(cost?.estimated_cost_usd)} tone="info" />
           <MetricCard label="Cost / Conversation" value={formatUsd(cost?.cost_per_conversation_usd)} />
-          <MetricCard label="Daily Cost" value={formatUsd(cost?.daily_cost_usd)} />
+          <MetricCard label="Cost Today (UTC day)" value={formatUsd(cost?.daily_cost_usd)} />
         </CardGrid>
       </DashboardSection>
 
-      <DashboardSection title="Provider Reliability" description="Retries and failures">
+      <DashboardSection title="Reliability" description="Counted since the backend last restarted">
         <CardGrid>
           <MetricCard
-            label="Provider Failures"
+            label="Failures"
             value={formatNumber(failures)}
-            tone={failures > 0 ? "danger" : "success"}
-            footer="Runtime failure counter (provider/tool/request)."
+            tone={toneForCount(failures, "danger")}
+            footer="AI, tool and request failures together."
           />
           <MetricCard
             label="Provider Retries"

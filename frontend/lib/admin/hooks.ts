@@ -15,9 +15,9 @@ import { ApiError } from "./admin-api";
 import * as api from "./admin-api";
 import { useAdminAuth } from "./auth-context";
 import type {
+  AdminOverview,
+  AdminSystem,
   BusinessSummary,
-  HealthReport,
-  ReadinessReport,
   RuntimeMetrics,
 } from "./types";
 
@@ -65,8 +65,10 @@ export function usePolling<T>(
       hasLoadedRef.current = true;
     } catch (err) {
       if (!mountedRef.current || controller.signal.aborted) return;
+      if (handleAuthError(err)) return;
       if (err instanceof ApiError && err.isUnauthorized) {
-        handleAuthError(err);
+        // Only with the login bypass on: there is no session to end.
+        setError("The backend requires a login, but login is switched off in this build of the console.");
         return;
       }
       setError(err instanceof Error ? err.message : "Something went wrong.");
@@ -127,14 +129,6 @@ export function usePolling<T>(
   return { data, error, loading, refreshing, lastUpdated, refresh };
 }
 
-export function useHealth(intervalMs = DEFAULT_POLL_MS): PollingResult<HealthReport> {
-  return usePolling<HealthReport>(api.getHealth, intervalMs);
-}
-
-export function useReadiness(intervalMs = DEFAULT_POLL_MS): PollingResult<ReadinessReport> {
-  return usePolling<ReadinessReport>(api.getReadiness, intervalMs);
-}
-
 export function useRuntimeMetrics(intervalMs = DEFAULT_POLL_MS): PollingResult<RuntimeMetrics> {
   return usePolling<RuntimeMetrics>(api.getRuntimeMetrics, intervalMs);
 }
@@ -148,43 +142,13 @@ export function useAIMetrics(intervalMs = DEFAULT_POLL_MS): PollingResult<Busine
   return useBusinessMetrics(intervalMs);
 }
 
-export interface OverviewData {
-  health: PollingResult<HealthReport>;
-  readiness: PollingResult<ReadinessReport>;
-  runtime: PollingResult<RuntimeMetrics>;
-  business: PollingResult<BusinessSummary>;
-  /** Aggregate flags across all sources for page-level chrome. */
-  loading: boolean;
-  refreshing: boolean;
-  refresh: () => void;
+/** These pages run many database queries, so they refresh less often. */
+const DASHBOARD_POLL_MS = 30_000;
+
+export function useOverview(): PollingResult<AdminOverview> {
+  return usePolling<AdminOverview>(api.getOverview, DASHBOARD_POLL_MS);
 }
 
-/** Composes every source the Overview landing page aggregates (today-scoped). */
-export function useOverview(intervalMs = DEFAULT_POLL_MS): OverviewData {
-  const health = useHealth(intervalMs);
-  const readiness = useReadiness(intervalMs);
-  const runtime = useRuntimeMetrics(intervalMs);
-  // Overview reflects "today" so conversation/success/latency cards are current.
-  const business = usePolling<BusinessSummary>(
-    (signal) => api.getSummary(signal, api.todayUtc()),
-    intervalMs,
-  );
-
-  const refresh = useCallback(() => {
-    health.refresh();
-    readiness.refresh();
-    runtime.refresh();
-    business.refresh();
-  }, [health, readiness, runtime, business]);
-
-  return {
-    health,
-    readiness,
-    runtime,
-    business,
-    loading: health.loading || readiness.loading || runtime.loading || business.loading,
-    refreshing:
-      health.refreshing || readiness.refreshing || runtime.refreshing || business.refreshing,
-    refresh,
-  };
+export function useSystem(): PollingResult<AdminSystem> {
+  return usePolling<AdminSystem>(api.getSystem, DASHBOARD_POLL_MS);
 }

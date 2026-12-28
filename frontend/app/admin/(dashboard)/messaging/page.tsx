@@ -1,18 +1,19 @@
 "use client";
 
 import { CardGrid, DashboardSection } from "@/components/admin/DashboardSection";
-import { ErrorBanner } from "@/components/admin/ErrorBanner";
+import { PollingBanner } from "@/components/admin/ErrorBanner";
 import { LatencyCard } from "@/components/admin/LatencyCard";
 import { LoadingSkeleton } from "@/components/admin/LoadingSkeleton";
 import { MetricCard } from "@/components/admin/MetricCard";
 import { MetricTable, type Column } from "@/components/admin/MetricTable";
 import { RefreshButton } from "@/components/admin/RefreshButton";
+import { toneForCount } from "@/components/admin/StatusBadge";
 import { formatNumber } from "@/lib/admin/format";
 import { useBusinessMetrics, useRuntimeMetrics } from "@/lib/admin/hooks";
 
 interface DeliveryRow {
   label: string;
-  value: number;
+  value: number | null;
 }
 
 const DELIVERY_COLUMNS: Column<DeliveryRow>[] = [
@@ -28,15 +29,17 @@ export default function MessagingPage() {
   const recovery = runtime.data?.outbound_recovery;
   const twilioLatency = business.data?.latency_ms?.twilio_send;
 
-  const recovered =
-    (counters["outbound_recovered"] ?? 0) + (counters["outbound_recovered_immediate"] ?? 0);
-  const permanent = counters["outbound_failed_permanent"] ?? 0;
-  const persisted = counters["outbound_persisted"] ?? 0;
+  // A counter that never happened is missing from a good answer: that is a zero.
+  const count = (name: string) => (runtime.data ? (counters[name] ?? 0) : null);
+  const recovered = runtime.data
+    ? (counters["outbound_recovered"] ?? 0) + (counters["outbound_recovered_immediate"] ?? 0)
+    : null;
+  const permanent = count("outbound_failed_permanent");
 
   const deliveryRows: DeliveryRow[] = [
-    { label: "Persisted for retry", value: persisted },
-    { label: "Recovered (background)", value: counters["outbound_recovered"] ?? 0 },
-    { label: "Recovered (immediate)", value: counters["outbound_recovered_immediate"] ?? 0 },
+    { label: "Persisted for retry", value: count("outbound_persisted") },
+    { label: "Recovered (background)", value: count("outbound_recovered") },
+    { label: "Recovered (immediate)", value: count("outbound_recovered_immediate") },
     { label: "Permanent failures", value: permanent },
   ];
 
@@ -44,7 +47,7 @@ export default function MessagingPage() {
     <div className="space-y-8">
       <DashboardSection
         title="Messaging"
-        description="Outbound delivery, recovery queue and Twilio send performance."
+        description="Queues are live. Recovered and permanent failures are counted since the backend last restarted."
         actions={
           <RefreshButton
             onRefresh={() => {
@@ -56,7 +59,7 @@ export default function MessagingPage() {
           />
         }
       >
-        {runtime.error && !runtime.data && <ErrorBanner message={runtime.error} onRetry={runtime.refresh} />}
+        <PollingBanner result={runtime.error ? runtime : business} />
 
         {runtime.loading && !runtime.data ? (
           <CardGrid>
@@ -66,19 +69,19 @@ export default function MessagingPage() {
           <CardGrid>
             <MetricCard
               label="Outbound Recovery Queue"
-              value={formatNumber(recovery?.pending ?? 0)}
-              tone={(recovery?.pending ?? 0) > 0 ? "warning" : "success"}
+              value={formatNumber(recovery?.pending)}
+              tone={toneForCount(recovery?.pending, "warning")}
             />
-            <MetricCard label="Recovered Messages" value={formatNumber(recovered)} tone="success" />
+            <MetricCard label="Recovered Messages" value={formatNumber(recovered)} />
             <MetricCard
               label="Permanent Failures"
               value={formatNumber(permanent)}
-              tone={permanent > 0 ? "danger" : "success"}
+              tone={toneForCount(permanent, "danger")}
             />
             <MetricCard
               label="Retry Queue (failed)"
-              value={formatNumber(recovery?.failed ?? 0)}
-              tone={(recovery?.failed ?? 0) > 0 ? "danger" : "success"}
+              value={formatNumber(recovery?.failed)}
+              tone={toneForCount(recovery?.failed, "danger")}
             />
           </CardGrid>
         )}
