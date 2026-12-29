@@ -18,7 +18,7 @@ The product's current pilot is WhatsApp commerce. SMS/Africa's Talking is out of
 ## 2. Verified stack and repository layout
 
 The checked-in `frontend/package.json` currently specifies:
-- Next.js 14.2.5 (App Router)
+- Next.js 15.5.31 (App Router), deployed to Cloudflare Workers with `@opennextjs/cloudflare`
 - React / React DOM 18.3.1
 - TypeScript 5.4.5
 - Tailwind CSS 3.4.4

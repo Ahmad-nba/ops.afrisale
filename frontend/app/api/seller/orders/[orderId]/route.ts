@@ -11,12 +11,13 @@ export const runtime = "nodejs";
 
 export async function PATCH(
   request: Request,
-  context: { params: { orderId: string } },
+  context: { params: Promise<{ orderId: string }> },
 ): Promise<Response> {
   const csrfError = csrfFailure(request);
   if (csrfError) return csrfError;
 
-  const orderId = Number(context.params.orderId);
+  const { orderId: rawOrderId } = await context.params;
+  const orderId = Number(rawOrderId);
   if (!Number.isSafeInteger(orderId) || orderId <= 0) {
     return errorResponse("Invalid order ID.", 400);
   }

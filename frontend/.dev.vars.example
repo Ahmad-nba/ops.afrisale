@@ -1,0 +1,7 @@
+# Local secrets for `npm run preview` (the Cloudflare Workers runtime).
+# Copy to .dev.vars and fill in. .dev.vars is git-ignored; never commit it.
+# In production, set these in the Cloudflare dashboard instead (Worker >
+# Settings > Variables and Secrets, and Builds > Build variables and secrets).
+SELLER_API_BASE_URL=http://localhost:8000
+SELLER_APP_ORIGIN=http://localhost:8787
+SELLER_BFF_SECRET=replace-with-the-same-random-secret-configured-on-fastapi

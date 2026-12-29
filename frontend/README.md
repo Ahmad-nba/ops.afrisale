@@ -45,7 +45,7 @@ Required deployment settings:
 Production BFF route handlers run on the Node.js runtime. Serve the frontend
 over HTTPS so the production `__Host-afrisale_seller_session` cookie can use
 `Secure`; do not configure a cookie `Domain`. Configure the matching BFF
-secret on Vercel and FastAPI, and allow the BFF server to reach the FastAPI
+secret on Cloudflare and FastAPI, and allow the BFF server to reach the FastAPI
 origin. The seller BFF does not require browser-to-FastAPI CORS access.
 
 For local HTTP development, the BFF uses a separate non-`__Host-` cookie name
@@ -54,3 +54,24 @@ set production `SELLER_APP_ORIGIN` to a wildcard or omit it.
 
 Run `npm test` to build the app and execute the seller BFF integration suite
 against a local mock FastAPI service.
+
+## Deploying to Cloudflare Workers
+
+The app deploys to Cloudflare Workers through the OpenNext adapter
+(`@opennextjs/cloudflare`). Configuration lives in `wrangler.jsonc` and
+`open-next.config.ts`.
+
+```
+cd frontend
+npm run preview   # build for Workers and run it locally on http://localhost:8787
+npm run deploy    # build and deploy (run `npx wrangler login` first)
+```
+
+For `npm run preview`, copy `.dev.vars.example` to `.dev.vars` and fill it
+in; `.dev.vars` is git-ignored. In production, set `SELLER_API_BASE_URL`,
+`SELLER_APP_ORIGIN` and `SELLER_BFF_SECRET` (as a secret) under the Worker's
+Variables and Secrets, and set `NEXT_PUBLIC_API_BASE_URL` under Builds > Build
+variables, because `NEXT_PUBLIC_` values are inlined at build time. For Git
+deploys, use `frontend` as the root directory and `npm run deploy` as the
+deploy command. `SELLER_APP_ORIGIN` must be the exact Worker or custom-domain
+origin.
